@@ -47,7 +47,9 @@ const SearchPage = async ({ searchParams }: SearchPageProps) => {
 
   await connectToDatabase();
   // Use lean() to return plain objects for serialization (consistent with course.action lean() pattern)
-  const categories = await Category.find().sort({ name: 1 }).lean();
+  const categories = JSON.parse(
+    JSON.stringify(await Category.find().sort({ name: 1 }).lean()),
+  );
 
   const courses = await getCourses({
     userId,

@@ -86,7 +86,7 @@ export const getCourses = async ({
       }),
     );
 
-    return coursesWithProgress;
+    return JSON.parse(JSON.stringify(coursesWithProgress));
   } catch (error) {
     console.log("[GET_COURSES]", error);
     return [];
@@ -142,7 +142,7 @@ export const getTeacherCourses = async ({
       }),
     );
 
-    return coursesWithProgress;
+    return JSON.parse(JSON.stringify(coursesWithProgress));
   } catch (error) {
     console.log("[GET_COURSES]", error);
     return [];
@@ -188,10 +188,12 @@ export async function getCourseWithChaptersAndProgress(
       }),
     );
 
-    return {
-      ...course,
-      chapters: chaptersWithProgress,
-    };
+    return JSON.parse(
+      JSON.stringify({
+        ...course,
+        chapters: chaptersWithProgress,
+      }),
+    );
   } catch (error) {
     console.error("Error fetching course with chapters and progress:", error);
     throw error;

@@ -35,49 +35,45 @@ const AnswerCard = ({
   const showActionButtons = clerkId && clerkId === author.clerkId;
   return (
     <div className="card-wrapper rounded-[10px] p-9 max-sm:p-3 sm:px-5">
-      <Link href={`/question/${question._id}/#${_id}`}>
-        <div>
-          <div className="flex flex-col-reverse items-start justify-between gap-5 sm:flex-row">
-            <div>
-              <span className="subtle-regular text-dark400_light700 line-clamp-1 flex sm:hidden">
-                {getTimestamp(createdAt)}
-              </span>
-              <h3 className="sm:h3-semibold base-semibold text-dark200_light900 line-clamp-2 flex-1">
-                {question.title}
-              </h3>
-              <div
-                className="text-sm leading-snug"
-                dangerouslySetInnerHTML={{
-                  __html: sanitizeHtml(answer).slice(0, 230),
-                }}
-              />
-            </div>
-            {showActionButtons && (
-              <EditDeleteAction type="Answer" itemId={JSON.stringify(_id)} />
-            )}
-          </div>
-          <div className="flex-between mt-6 w-full flex-wrap gap-3">
-            <Metric
-              imgUrl={author.picture}
-              alt="user avatar"
-              value={author.name}
-              title={` • asked ${getTimestamp(createdAt)}`}
-              href={`/profile/${author.clerkId}`}
-              textStyles="body-medium text-dark400_light700"
-              isAuthor
-            />
-            <div className="flex-center gap-3">
-              <Metric
-                imgUrl="/qna/like.svg"
-                alt="like icon"
-                value={formatAndDivideNumber(upvotes)}
-                title=" Votes"
-                textStyles="small-medium text-dark400_light800"
-              />
-            </div>
-          </div>
+      <div className="flex flex-col-reverse items-start justify-between gap-5 sm:flex-row">
+        <Link href={`/question/${question._id}/#${_id}`} className="flex-1">
+          <span className="subtle-regular text-dark400_light700 line-clamp-1 flex sm:hidden">
+            {getTimestamp(createdAt)}
+          </span>
+          <h3 className="sm:h3-semibold base-semibold text-dark200_light900 line-clamp-2 flex-1">
+            {question.title}
+          </h3>
+          <div
+            className="text-sm leading-snug"
+            dangerouslySetInnerHTML={{
+              __html: sanitizeHtml(answer).slice(0, 230),
+            }}
+          />
+        </Link>
+        {showActionButtons && (
+          <EditDeleteAction type="Answer" itemId={JSON.stringify(_id)} />
+        )}
+      </div>
+      <div className="flex-between mt-6 w-full flex-wrap gap-3">
+        <Metric
+          imgUrl={author.picture}
+          alt="user avatar"
+          value={author.name}
+          title={` • asked ${getTimestamp(createdAt)}`}
+          href={`/profile/${author.clerkId}`}
+          textStyles="body-medium text-dark400_light700"
+          isAuthor
+        />
+        <div className="flex-center gap-3">
+          <Metric
+            imgUrl="/qna/like.svg"
+            alt="like icon"
+            value={formatAndDivideNumber(upvotes)}
+            title=" Votes"
+            textStyles="small-medium text-dark400_light800"
+          />
         </div>
-      </Link>
+      </div>
     </div>
   );
 };

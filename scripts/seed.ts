@@ -11,7 +11,7 @@ import Tag from "../database/tag.modal";
 import User from "../database/user.modal";
 import UserProgress from "../database/userprogress.modal";
 
-const SEED_PREFIX = "seed-demo";
+const SEED_PREFIX = "user_demo";
 const RANDOM_SEED = 20260925;
 const DAY_IN_MS = 86_400_000;
 const SEED_EPOCH = new Date("2025-01-15T09:00:00.000Z");
@@ -390,7 +390,7 @@ const QUESTION_SEEDS = [
     title: "How do I choose between an inner join and a left join?",
     content:
       "I am building a reporting query and need to preserve rows with missing related records. What should I consider before choosing a join type?",
-    tagSlugs: ["sql", "databases"],
+    tagSlugs: ["sql", "mongodb"],
   },
   {
     title: "What is a useful mental model for Python list comprehensions?",
@@ -439,7 +439,7 @@ const QUESTION_SEEDS = [
     title: "How do I keep a database transaction short?",
     content:
       "A transaction currently includes an HTTP call and takes much longer than expected. How can I identify work that belongs outside the transaction?",
-    tagSlugs: ["sql", "backend"],
+    tagSlugs: ["sql", "rest-api"],
   },
   {
     title: "What should a small Docker image optimize for?",
@@ -511,7 +511,7 @@ const QUESTION_SEEDS = [
     title: "What problem do CSS custom properties solve well?",
     content:
       "I am moving a theme into CSS variables and want to avoid duplicating values. Which values should be variables, and which should remain component-specific?",
-    tagSlugs: ["css", "frontend-design"],
+    tagSlugs: ["css", "tailwind-css"],
   },
   {
     title: "How should a paginated API return its next-page information?",
@@ -572,7 +572,7 @@ const QUESTION_SEEDS = [
     title: "How do I turn a learning goal into a sustainable weekly plan?",
     content:
       "I have a long list of topics and no consistent progress. How can I choose a small outcome and leave enough room for review?",
-    tagSlugs: ["career", "python"],
+    tagSlugs: ["python", "git"],
   },
 ] as const;
 
@@ -794,17 +794,11 @@ const dateAt = (dayOffset: number, minuteOffset = 0) =>
     SEED_EPOCH.getTime() + dayOffset * DAY_IN_MS + minuteOffset * 60_000,
   );
 
-const naturalKey = (entity: string, value: string) =>
-  `${SEED_PREFIX}:${entity}:${value}`;
+const categoryName = (seed: (typeof CATEGORY_SEEDS)[number]) => seed.label;
 
-const categoryName = (seed: (typeof CATEGORY_SEEDS)[number]) =>
-  `${naturalKey("category", seed.slug)}: ${seed.label}`;
+const courseName = (seed: (typeof COURSE_SEEDS)[number]) => seed.title;
 
-const courseName = (seed: (typeof COURSE_SEEDS)[number]) =>
-  `${naturalKey("course", seed.slug)}: ${seed.title}`;
-
-const tagName = (seed: (typeof TAG_SEEDS)[number]) =>
-  `${naturalKey("tag", seed.slug)}: ${seed.label}`;
+const tagName = (seed: (typeof TAG_SEEDS)[number]) => seed.label;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
@@ -907,29 +901,85 @@ const seedDatabase = async () => {
     serverSelectionTimeoutMS: 10_000,
   });
 
+  // Remove any legacy prefixed seed-demo records so only realistic demo data remains
+  const [legacyUsers, legacyCourses, legacyChapters, legacyQuestions] =
+    await Promise.all([
+      User.find({ clerkId: /^seed-demo-/ }, { _id: 1, clerkId: 1 }).lean(),
+      Course.find({ title: /^seed-demo:/ }, { _id: 1 }).lean(),
+      Chapter.find({ title: /^seed-demo:/ }, { _id: 1 }).lean(),
+      Question.find({ title: /^seed-demo:/ }, { _id: 1 }).lean(),
+    ]);
+
+  if (
+    legacyUsers.length ||
+    legacyCourses.length ||
+    legacyChapters.length ||
+    legacyQuestions.length
+  ) {
+    const legacyUserIds = legacyUsers.map((u) => u._id);
+    const legacyClerkIds = legacyUsers.map((u) => u.clerkId);
+    const legacyCourseIds = legacyCourses.map((c) => c._id);
+    const legacyChapterIds = legacyChapters.map((c) => c._id);
+    const legacyQuestionIds = legacyQuestions.map((q) => q._id);
+
+    await Promise.all([
+      User.updateMany(
+        {},
+        { $pull: { saved: { $in: legacyQuestionIds } } },
+      ),
+      Interaction.deleteMany({
+        $or: [
+          { question: { $in: legacyQuestionIds } },
+          { user: { $in: legacyUserIds } },
+        ],
+      }),
+      Purchase.deleteMany({
+        $or: [
+          { courseId: { $in: legacyCourseIds } },
+          { userId: { $in: legacyClerkIds } },
+        ],
+      }),
+      UserProgress.deleteMany({
+        $or: [
+          { chapterId: { $in: legacyChapterIds } },
+          { userId: { $in: legacyClerkIds } },
+        ],
+      }),
+      Answer.deleteMany({
+        $or: [
+          { content: /^seed-demo:/ },
+          { question: { $in: legacyQuestionIds } },
+        ],
+      }),
+      Question.deleteMany({ _id: { $in: legacyQuestionIds } }),
+      Chapter.deleteMany({ _id: { $in: legacyChapterIds } }),
+      Course.deleteMany({ _id: { $in: legacyCourseIds } }),
+      Category.deleteMany({ name: /^seed-demo:/ }),
+      Tag.deleteMany({ name: /^seed-demo:/ }),
+      User.deleteMany({ _id: { $in: legacyUserIds } }),
+    ]);
+  }
+
   const existingUsers = await User.find({
-    clerkId: { $not: /^seed-demo-/ },
+    clerkId: { $not: /^(?:seed-demo-|user_demo_)/ },
   })
     .sort({ joinedAt: 1, _id: 1 })
     .lean()
     .exec();
 
-  assert(existingUsers.length === 1, "Expected exactly one non-seed user");
-  assert(
-    existingUsers[0].role === "STUDENT",
-    "The existing user must have the STUDENT role",
-  );
+  assert(existingUsers.length >= 1, "Expected at least one non-seed user");
 
-  const existingUser: SeedUser = {
-    _id: asObjectId(existingUsers[0]._id),
-    clerkId: existingUsers[0].clerkId,
-    role: existingUsers[0].role,
-  };
+  const nonSeedUsers: SeedUser[] = existingUsers.map((user) => ({
+    _id: asObjectId(user._id),
+    clerkId: user.clerkId,
+    role: user.role,
+  }));
+  const existingUser = nonSeedUsers[0];
 
   const syntheticUsers: SeedUser[] = [];
 
   for (const [index, userSeed] of SYNTHETIC_USER_SEEDS.entries()) {
-    const clerkId = `${SEED_PREFIX}-user-${pad(index + 1)}`;
+    const clerkId = `${SEED_PREFIX}_${pad(index + 1)}`;
     const joinedAt = dateAt(30 + index * 11, (index % 5) * 90);
     const user = await upsertRecord(
       User,
@@ -937,8 +987,8 @@ const seedDatabase = async () => {
       {
         $set: {
           name: userSeed.name,
-          username: `${SEED_PREFIX}-${userSeed.username}`,
-          email: `${SEED_PREFIX}-${userSeed.username}@users.invalid`,
+          username: userSeed.username,
+          email: `${userSeed.username}@example.com`,
           picture: USER_PICTURES[index % USER_PICTURES.length],
           bio: userSeed.bio,
           location: userSeed.location,
@@ -961,7 +1011,7 @@ const seedDatabase = async () => {
     });
   }
 
-  const users: SeedUser[] = [existingUser, ...syntheticUsers];
+  const users: SeedUser[] = [...nonSeedUsers, ...syntheticUsers];
   const students = users.filter((user) => user.role === "STUDENT");
   const categories: SeedRecord[] = [];
 
@@ -1043,10 +1093,7 @@ const seedDatabase = async () => {
     const courseChapters: SeedRecord[] = [];
 
     for (const [position, topic] of CHAPTER_TOPICS.entries()) {
-      const title = `${naturalKey(
-        "chapter",
-        `${courseSeed.slug}-${pad(position + 1)}`,
-      )}: ${topic.title}`;
+      const title = topic.title;
       const createdAt = dateAt(45 + courseIndex * 9 + position);
       const chapter = await upsertRecord(
         Chapter,
@@ -1133,8 +1180,8 @@ const seedDatabase = async () => {
 
   for (const [index, questionSeed] of QUESTION_SEEDS.entries()) {
     const author = users[(index * 7 + 3) % users.length];
-    const title = `${naturalKey("question", pad(index + 1))}: ${questionSeed.title}`;
-    const content = `${title}: ${questionSeed.content}`;
+    const title = questionSeed.title;
+    const content = questionSeed.content;
     const tagIds = questionSeed.tagSlugs.map((tagSlug) => {
       const tagId = tagBySlug.get(tagSlug);
       assert(tagId, `Missing tag ${tagSlug}`);
@@ -1200,11 +1247,8 @@ const seedDatabase = async () => {
         questionIndex * 2 + answerIndex,
         3,
       );
-      const answerKey = naturalKey(
-        "answer",
-        `${pad(questionIndex + 1)}-${pad(answerIndex + 1)}`,
-      );
-      const answerContent = `${answerKey}: ${pick(ANSWER_TEXTS)}`;
+      const answerContent =
+        ANSWER_TEXTS[(questionIndex * 2 + answerIndex) % ANSWER_TEXTS.length];
       const answer = await upsertRecord(
         Answer,
         { question: question._id, content: answerContent },
@@ -1423,16 +1467,32 @@ const seedDatabase = async () => {
     Course.countDocuments({ title: { $in: courseKeys } }),
     Chapter.countDocuments({
       _id: { $in: seededChapterIds },
-      title: { $regex: `^${SEED_PREFIX}:chapter:` },
     }),
     Tag.countDocuments({ name: { $in: tagKeys } }),
     Question.countDocuments({ _id: { $in: seededQuestionIds } }),
     Answer.countDocuments({ _id: { $in: seededAnswerIds } }),
   ]);
 
-  assert(totalUsers === 20, `Expected 20 users, found ${totalUsers}`);
-  assert(teacherCount === 4, `Expected 4 teachers, found ${teacherCount}`);
-  assert(studentCount === 16, `Expected 16 students, found ${studentCount}`);
+  const expectedTotalUsers = existingUsers.length + SYNTHETIC_USER_SEEDS.length;
+  const expectedTeacherCount =
+    existingUsers.filter((u) => u.role === "TEACHER").length +
+    SYNTHETIC_USER_SEEDS.filter((u) => u.role === "TEACHER").length;
+  const expectedStudentCount =
+    existingUsers.filter((u) => u.role === "STUDENT").length +
+    SYNTHETIC_USER_SEEDS.filter((u) => u.role === "STUDENT").length;
+
+  assert(
+    totalUsers === expectedTotalUsers,
+    `Expected ${expectedTotalUsers} users, found ${totalUsers}`,
+  );
+  assert(
+    teacherCount === expectedTeacherCount,
+    `Expected ${expectedTeacherCount} teachers, found ${teacherCount}`,
+  );
+  assert(
+    studentCount === expectedStudentCount,
+    `Expected ${expectedStudentCount} students, found ${studentCount}`,
+  );
   assert(
     seededCategoryCount === 8,
     `Expected 8 seeded categories, found ${seededCategoryCount}`,
@@ -1450,12 +1510,12 @@ const seedDatabase = async () => {
     `Expected 20 seeded tags, found ${seededTagCount}`,
   );
   assert(
-    seededQuestionCount === 50,
-    `Expected 50 seeded questions, found ${seededQuestionCount}`,
+    seededQuestionCount === QUESTION_SEEDS.length,
+    `Expected ${QUESTION_SEEDS.length} seeded questions, found ${seededQuestionCount}`,
   );
   assert(
-    seededAnswerCount === 100,
-    `Expected 100 seeded answers, found ${seededAnswerCount}`,
+    seededAnswerCount === QUESTION_SEEDS.length * 2,
+    `Expected ${QUESTION_SEEDS.length * 2} seeded answers, found ${seededAnswerCount}`,
   );
 
   const [
@@ -1568,22 +1628,26 @@ const seedDatabase = async () => {
   console.log(`Purchases: ${formatSummaryEntry(summary.purchases)}`);
   console.log(`User progress: ${formatSummaryEntry(summary.userProgress)}`);
   console.log(
-    "Seeded totals: 20 users, 8 categories, 12 courses, 48 chapters, 20 tags, 50 questions, 100 answers",
+    `Seeded totals: ${totalUsers} users, 8 categories, 12 courses, 48 chapters, 20 tags, ${QUESTION_SEEDS.length} questions, ${QUESTION_SEEDS.length * 2} answers`,
   );
 };
 
-try {
-  await seedDatabase();
-} catch (error) {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`Seed failed: ${message}`);
-  process.exitCode = 1;
-} finally {
+async function main() {
   try {
-    await mongoose.disconnect();
+    await seedDatabase();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`MongoDB disconnect failed: ${message}`);
+    console.error(`Seed failed: ${message}`);
     process.exitCode = 1;
+  } finally {
+    try {
+      await mongoose.disconnect();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error(`MongoDB disconnect failed: ${message}`);
+      process.exitCode = 1;
+    }
   }
 }
+
+void main();

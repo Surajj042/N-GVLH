@@ -67,6 +67,7 @@ const ChapterIdPage = async ({
   }
 
   const completeOnEnd = !!purchase && !userProgress?.isCompleted;
+  const nextChapterId = nextChapter?._id?.toString();
 
   return (
     <div>
@@ -83,7 +84,7 @@ const ChapterIdPage = async ({
             chapterId={chapterId}
             title={chapter.title}
             courseId={courseId}
-            nextChapterId={nextChapter?._id}
+            nextChapterId={nextChapterId}
             playbackId={muxData?.playbackId!}
             youtubeUrl={chapter.youtubeUrl}
             isLocked={false}
@@ -97,7 +98,7 @@ const ChapterIdPage = async ({
               <CourseProgressButton
                 chapterId={chapterId}
                 courseId={courseId}
-                nextChapterId={nextChapter?._id}
+                nextChapterId={nextChapterId}
                 isCompleted={!!userProgress?.isCompleted}
               />
             ) : (
@@ -116,7 +117,7 @@ const ChapterIdPage = async ({
               <div className="p-4">
                 {attachments.map((attachment) => (
                   <AttachmentBox
-                    key={attachment._id}
+                    key={attachment._id.toString()}
                     url={attachment.url}
                     name={attachment.name}
                   />
