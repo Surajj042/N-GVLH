@@ -1,7 +1,4 @@
-import Course from "@/database/course.modal";
-import Purchase from "@/database/purchase.modal";
-import { connectToDatabase } from "@/lib/mongoose";
-import { stripe } from "@/lib/stripe";
+import { recordCoursePurchaseFromSession, stripe } from "@/lib/stripe";
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
@@ -56,31 +53,10 @@ export async function POST(req: Request) {
   }
 
   try {
-    await connectToDatabase();
+    const purchase = await recordCoursePurchaseFromSession(session);
 
-    const course = await Course.findById(courseId).select("_id price").lean();
-
-    if (!course) {
+    if (!purchase) {
       return new NextResponse("Webhook Error: Course not found", { status: 404 });
-    }
-
-    const purchase = await Purchase.findOneAndUpdate(
-      { userId, courseId },
-      {
-        $setOnInsert: {
-          userId,
-          courseId,
-          price: (session.amount_total || 0) / 100,
-        },
-      },
-      { upsert: true, new: true },
-    );
-
-    if (purchase) {
-      await Course.updateOne(
-        { _id: courseId },
-        { $addToSet: { purchases: purchase._id } },
-      );
     }
 
     return new NextResponse(null, { status: 200 });

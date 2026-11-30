@@ -1,3 +1,6 @@
+import Course from "@/database/course.modal";
+import Purchase from "@/database/purchase.modal";
+import { connectToDatabase } from "@/lib/mongoose";
 import Stripe from "stripe";
 
 let _stripe: Stripe | null = null;
@@ -23,3 +26,42 @@ export const stripe = new Proxy({} as Stripe, {
     return Reflect.get(getStripe(), prop, receiver);
   },
 });
+
+export async function recordCoursePurchaseFromSession(
+  session: Stripe.Checkout.Session,
+) {
+  const userId = session?.metadata?.userId;
+  const courseId = session?.metadata?.courseId;
+
+  if (!userId || !courseId || session.payment_status !== "paid") {
+    return null;
+  }
+
+  await connectToDatabase();
+
+  const course = await Course.findById(courseId).select("_id").lean();
+  if (!course) {
+    return null;
+  }
+
+  const purchase = await Purchase.findOneAndUpdate(
+    { userId, courseId },
+    {
+      $setOnInsert: {
+        userId,
+        courseId,
+        price: (session.amount_total || 0) / 100,
+      },
+    },
+    { upsert: true, new: true },
+  );
+
+  if (purchase) {
+    await Course.updateOne(
+      { _id: courseId },
+      { $addToSet: { purchases: purchase._id } },
+    );
+  }
+
+  return purchase;
+}

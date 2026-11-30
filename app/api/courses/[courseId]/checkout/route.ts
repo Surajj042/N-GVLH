@@ -96,7 +96,7 @@ export async function POST(
       customer: stripeCustomer.stripeCustomerId,
       line_items,
       mode: "payment",
-      success_url: `${appUrl}/courses/${courseId}?success=1`,
+      success_url: `${appUrl}/courses/${courseId}?success=1&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/courses/${courseId}?canceled=1`,
       metadata: {
         courseId,
